@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egg boiler timer</title>
+<meta name="claude:search" content="A retro pixel-art egg boiling timer with an animated egg mascot. Pick soft, medium or hard and how many eggs, see how much water to pour, then watch a full-screen scene where the mascot sits in a glass pot whose water bubbles and drops as the boil counts down, followed by a cold-water bath. Behind it a pixel landscape scrolls by: farms and chickens in the light theme, a New York night skyline in the dark theme.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script>try{const t=localStorage.getItem('eggTimer.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#8fd3ff,#0b1030);--ink:light-dark(#2b1b06,#fbe9c4);--card:light-dark(#fff6dc,#2a1f0c);--bub:light-dark(#ffc93c,#3d2d10);--red:light-dark(#d62b1f,#ff5a46);--slot:light-dark(#cdb88a,#7a5f2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--sky);color:var(--ink);font:18px/1.3 "Pixelify Sans",ui-monospace,monospace;overflow-x:clip;display:grid;place-items:center;min-height:100dvh;padding:12px}
+[hidden]{display:none!important}
+svg{display:block;shape-rendering:crispEdges}
+canvas{display:block;image-rendering:pixelated}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+
+/* buttons */
+button{font:600 18px/1 "Pixelify Sans",ui-monospace,monospace;min-height:44px;padding:0 14px;border:3px solid var(--ink);border-radius:0;background:var(--card);color:var(--ink);box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+button:active{transform:translate(3px,3px);box-shadow:none}
+button:focus-visible{outline:3px dashed var(--red);outline-offset:3px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pri{background:var(--red);color:#fff6dc;font-size:22px;padding:0 28px}
+.thm{width:44px;padding:0;display:grid;place-items:center;flex:none}
+.thm svg{width:26px;height:26px}
+.bubble{position:relative;border:3px solid var(--ink);background:var(--bub);padding:10px 12px}
+.bubble::before{content:"";position:absolute;border-style:solid;left:-12px;top:50%;margin-top:-6px;border-color:transparent var(--ink) transparent transparent;border-width:6px 9px 6px 0}
+.bubble.down::before{left:50%;top:auto;bottom:-12px;margin:0 0 0 -7px;border-color:var(--ink) transparent transparent;border-width:9px 7px 0}
+
+/* setup card */
+.card{position:relative;z-index:1;width:min(100%,400px);max-height:calc(100dvh - 24px);overflow:auto;background:var(--card);border:4px solid var(--ink);box-shadow:6px 6px 0 #0006;padding:clamp(12px,2dvh,20px);display:grid;gap:clamp(8px,1.7dvh,16px)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:32px;line-height:1.05;margin:0}
+.stage,.panel{display:grid;gap:clamp(8px,1.7dvh,16px)}
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+#mascot{height:clamp(84px,16dvh,130px);width:auto;aspect-ratio:24/26}
+#time{font-size:clamp(48px,9dvh,76px);line-height:1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:repeating-linear-gradient(90deg,var(--red) 0 calc(5% - 2px),transparent 0 5%)}
+.lbl{display:none;font-size:15px;font-weight:600;margin-bottom:6px;opacity:.7}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{display:grid;justify-items:center;gap:6px;padding:8px 4px}
+.seg svg{width:40px;height:44px}
+.seg button[aria-pressed=true]{background:var(--bub)}
+.eggs{display:flex;align-items:center;gap:6px}
+.pm{width:44px;padding:0;font-size:24px;flex:none}
+#cnt{font:700 32px/1 "Pixelify Sans",ui-monospace,monospace;min-width:1.3em;text-align:center;flex:none}
+#row{flex:1;display:flex;justify-content:space-between;margin-left:8px}
+#row button{border:0;box-shadow:none;background:none;padding:0;width:24px;display:grid;place-items:center}
+#row svg{width:20px;height:26px;color:var(--slot)}
+.water{display:flex;align-items:center;justify-content:center;gap:10px;font-size:26px;font-weight:700}
+.water svg{width:20px;height:28px}
+.acts{display:grid;justify-items:center;gap:10px}
+#tune{font-size:15px;margin:0}
+#tune button{min-height:32px;font-size:15px;padding:0 8px;box-shadow:none;border-width:2px;margin-left:6px}
+@media(min-width:860px) and (min-height:560px){
+  body{padding:32px}
+  .card{width:min(100%,940px);grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"head head" "stage panel" "stage acts";column-gap:clamp(28px,4vw,56px);row-gap:22px;padding:28px 32px 32px}
+  .head{grid-area:head}.stage{grid-area:stage;align-content:center;gap:20px}.panel{grid-area:panel;gap:22px}.acts{grid-area:acts;align-self:end;justify-items:start}
+  h1{font-size:40px}
+  .hero{grid-template-columns:minmax(0,1fr);justify-items:center;gap:16px}
+  .hero .bubble{order:-1;font-size:20px;text-align:center}
+  .hero .bubble::before{left:50%;top:auto;bottom:-12px;margin:0 0 0 -7px;border-color:var(--ink) transparent transparent;border-width:9px 7px 0}
+  #mascot{height:clamp(150px,26vh,230px)}
+  #time{font-size:clamp(76px,10vw,104px)}
+  .lbl{display:block}
+  .seg svg{width:50px;height:56px}
+  .water{justify-content:flex-start}
+}
+
+/* full-screen boiling scene */
+#scene{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2dvh,20px);padding:76px 16px 24px;overflow:auto}
+.top{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:3}
+#scene .bubble{max-width:min(90vw,420px);text-align:center;font-size:20px}
+#pot{flex:none;height:auto;width:min(86vw,460px,calc((100dvh - 340px)*1.125))}
+#clock{font:700 clamp(44px,9dvh,84px)/1 "Pixelify Sans",ui-monospace,monospace;background:var(--card);border:4px solid var(--ink);box-shadow:5px 5px 0 #0006;padding:6px 20px;font-variant-numeric:tabular-nums}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:640px}
+.flash #clock{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{color:var(--red)}}
+@media(prefers-reduced-motion:reduce){.flash #clock{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<main class="card" id="app">
+  <div class="head"><h1>Egg timer</h1><button id="theme" class="thm"></button></div>
+  <section class="stage">
+    <div class="hero">
+      <svg id="mascot" viewBox="0 0 24 26" role="img" aria-label="Egg mascot"></svg>
+      <div class="bubble" id="say" aria-live="polite"></div>
+    </div>
+    <div id="time">0:00</div>
+    <div class="bar" aria-hidden="true"></div>
+  </section>
+  <section class="panel">
+    <div><div class="lbl">Doneness</div><div class="seg" id="done"></div></div>
+    <div><div class="lbl">Eggs</div>
+      <div class="eggs">
+        <button class="pm" id="less" aria-label="Fewer eggs">−</button>
+        <output id="cnt" aria-live="polite">4</output>
+        <button class="pm" id="more" aria-label="More eggs">+</button>
+        <div id="row"></div>
+      </div>
+    </div>
+    <div><div class="lbl">Water</div><div class="water"><svg viewBox="0 0 5 7" id="drop" aria-hidden="true"></svg><span id="ml">41 ml</span></div></div>
+  </section>
+  <section class="acts">
+    <button class="pri" id="start">Start</button>
+    <p id="tune" hidden><span id="tunetext"></span><button id="untune">Undo</button></p>
+  </section>
+</main>
+
+<section id="scene" hidden aria-label="Boiling">
+  <div class="top"><button id="reset">Reset</button><button id="theme2" class="thm"></button></div>
+  <div class="bubble down" id="say2" aria-live="polite"></div>
+  <canvas id="pot" width="72" height="64" role="img" aria-label="Egg in a pot of boiling water"></canvas>
+  <div id="clock" role="timer">0:00</div>
+  <div class="ctrls">
+    <button id="pause">Pause</button>
+    <button id="plus" aria-label="Add 30 seconds">+30s</button>
+    <button id="clicked">Clicked off</button>
+    <button class="pri" id="bath">Cold bath 3:00</button>
+    <button id="hush">Hush</button>
+  </div>
+</section>
+
+<script>
+{
+/* ===== data ===== */
+// Water per egg count (1-7), from the boiler manual's table.
+const WATER={soft:[30,27,24,21,18,15,12],medium:[50,47,44,41,37,33,30],hard:[75,72,69,66,63,60,57]};
+const DONENESS=[['soft','Soft'],['medium','Medium'],['hard','Hard']];
+const BATH_MS=180000;
+// Pixel art, one string per row; each character is a palette key, '.' is empty.
+const SPRITES={
+  idle:[["........................","........................","........................","........................","..........kkkk..........","........kkwhwwkk........",".......kwhwwwwwwk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk......",".....kwwwwwwwwwwwsk.....",".....kwwwwwwwwwwwwk.....",".....kwwwwwwwwwwwwk.....","....kwwkkwwwwwwkkwsk....","....kwwkkwwwwwwkkwsk....","....kwwkkwwwwwwkkwsk....","..kkkwwwwwwwwwwwwwskkk..",".kwwkppwwwkwwkwwwppkwwk.",".kwskwwwwwwkkwwwwwskssk.","..kkkwwwwwwwwwwwwsskkk..","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"],["........................","........................","........................","........................","..........kkkk..........","........kkwhwwkk........",".......kwhwwwwwwk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk......",".....kwwwwwwwwwwwsk.....",".....kwwwwwwwwwwwwk.....",".....kwwwwwwwwwwwwk.....","....kwwwwwwwwwwwwwsk....","....kwwwwwwwwwwwwwsk....","....kwwkkwwwwwwkkwsk....","..kkkwwwwwwwwwwwwwskkk..",".kwwkppwwwkwwkwwwppkwwk.",".kwskwwwwwwkkwwwwwskssk.","..kkkwwwwwwwwwwwwsskkk..","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"]],
+  boil:[["........................","........................","........................","........................","..........kkkk..........","........kkwhwwkk........",".......kwhwwwwwwk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk......","...b.kwwwwwwwwwwwsk.....","..bl.kwwwwwwwwwwwwk.....","..bb.kwwwwwwwwwwwwk.....","....kwwkwwwwwwwwkwsk.b..","....kwwwkkwwwwkkwwskbl..","....kwwkwwwwwwwwkwskbb..","..kkkppwwwwwwwwwwppkkk..",".kwwkpppwwwkkwwwpppkwwk.",".kwskwwwwwkrrkwwwwskssk.","..kkkwwwwwwkkwwwwsskkk..","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"],["........................","........................","........................","........................","........................",".........kkkkkk.........",".......kkwhwwwwkk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk...b..",".....kwhwwwwwwwwwsk.bl..",".....kwwwwwwwwwwwwk.bb..",".....kwwwwwwwwwwwwk.....","....kwwwwwwwwwwwwwsk....","...bkwwkwwwwwwwwkwsk....","..blkwwwkkwwwwkkwwsk....","..bbkwwkwwwwwwwwkwsk....","..kkkppwwwwwwwwwwppkkk..",".kwwkpppwwwkkwwwpppkwwk.",".kwskwwwwwkrrkwwwwskssk.","..kkkwwwwwwkkwwwwsskkk..","....kwwwwwwwwwwwsssk....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"]],
+  sleep:[["........................","........................","..................lllllk","..................kkklkk","..........kkkk......lkk.","........kkwhwwkk...lkk..",".......kwhwwwwwwk.lllllk","......kwhwwwwwwwwkkkkkkk","......kwhwwwwwwwwk......",".....kwwwwwwwwwwwsk.....",".....kwwwwwwwwwwwwk.....",".....kwwwwwwwwwwwwk.....","....kwwwwwwwwwwwwwsk....","....kwkwwkwwwwkwwksk....","....kwwkkwwwwwwkkwsk....","..kkkwwwwwwwwwwwwwskkk..",".kwwkppwwwwwwwwwwppkwwk.",".kwskwwwwwwkkwwwwwskssk.","..kkkwwwwwwwwwwwwsskkk..","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"],["..................lllllk","..................kkklkk","....................lkk.","...................lkk..","..................lllllk",".........kkkkkk...kkkkkk",".......kkwhwwwwkk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk......",".....kwhwwwwwwwwwsk.....",".....kwwwwwwwwwwwwk.....",".....kwwwwwwwwwwwwk.....","....kwwwwwwwwwwwwwsk....","....kwwwwwwwwwwwwwsk....","....kwkwwkwwwwkwwksk....","....kwwkkwwwwwwkkwsk....","..kkkwwwwwwwwwwwwwskkk..",".kwwkppwwwwwwwwwwppkwwk.",".kwskwwwwwwkkwwwwwskssk.","..kkkwwwwwwwwwwwwsskkk..","....kwwwwwwwwwwwsssk....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"]],
+  happy:[["........................","........................","..o.....................","..r.....................","oryro.....kkkk..........","..r.....kkwhwwkk........","..o....kwhwwwwwwk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk...r..",".....kwwwwwwwwwwwsk.ryr.",".....kwwwwwwwwwwwwk..r..",".....kwwwwwwwwwwwwk.....","....kwwwwwwwwwwwwwsk....","..kkkwwkkwwwwwwkkwskkk..",".kwwkwkwwkwwwwkwwkskwwk.",".kwskwwwwwwwwwwwwwskssk.","..kkkppwwkkkkkkwwppkkk..","....kwwwwkrrrrkwwwsk....","....kwwwwwkkkkwwwssk....","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","......gggggggggggg......"],["............r...........","...........ryr..........","............r...........","..kk......kkkk......kk..",".kwwk...kkwhwwkk...kwwk.",".kwsk..kwhwwwwwwk..kssk.","..kk..kwhwwwwwwwwk..kk..","......kwhwwwwwwwwk......",".....kwwwwwwwwwwwsk.....",".....kwwwwwwwwwwwwk.....",".....kwwwwwwwwwwwwk.....","..r.kwwwwwwwwwwwwwsk....",".ryrkwwkkwwwwwwkkwsk.r..","..r.kwkwwkwwwwkwwkskryr.","....kwwwwwwwwwwwwwsk.r..","....kppwwkkkkkkwwppk....","....kwwwwkrrrrkwwwsk....","....kwwwwwkkkkwwwssk....","....kwwwwwwwwwwwwssk....",".....kwwwwwwwwwwssk.....",".....kwwwwwwwwssssk.....","......kksssssssskk......","........kkkkkkkk........",".......ooo....ooo.......","........................","......gggggggggggg......"]],
+  bath:[["........................","........................","........................","........................","..........kkkk..........","........kkwhwwkk........",".......kwhwwwwwwk.......","......kwhwwwwwwwwk......","......kwhwwwwwwwwk......","..b..kwwkkwwwwkkwsk..b..",".b...kwkwwwwwwwwkwk...b.",".b...kwwwwwwwwwwwwk...b.","..b.kwwkkwwwwwwkkwsk.b..","....kwwkkwwwwwwkkwsk....","....kwwkkwwwwwwkkwsk....","..b.kwwwwwwwwwwwwwskb...","...lkllwwkwkwkwwwllk.l..","....kwwwwwkwkwkwwwsk....",".lb.kwblbwwwblbwwsblb...","kbblllbbblllbbblllbbbllk","kbbbbbbbbbbbbbbbbbbbbbbk","kbbbbbbbbbbbbbbbbblbbbbk","kbbbbbblbbbbbbbbbbbbbbbk","kbbbbbbbbbbblbbbbbbbbbbk",".kbbbbbbbbbbbbbbbbbbbbk.","..kkkkkkkkkkkkkkkkkkkk.."],["........................","........................","........................","........................","...........kkkk.........",".........kkwhwwkk.......","........kwhwwwwwwk......",".......kwhwwwwwwwwk.....",".......kwhwwwwwwwwk.....","......kwwkkwwwwkkwsk....","......kwkwwwwwwwwkwk....",".b....kwwwwwwwwwwwwk..b.","b....kwwkkwwwwwwkkwsk..b","b....kwwkkwwwwwwkkwsk..b",".b...kwwkkwwwwwwkkwsk.b.","....bkwwwwwwwwwwwwwskl..","...l.kllwwwkwkwkwwllk.b.",".....kwwwwkwkwkwwwwsk...","...blbwwwblbwwwblbsskbl.","kllbbblllbbblllbbblllbbk","kbbbbbbbbbbbbbbbbbbbbbbk","kblbbbbbbbbbbbbbbbbbbbbk","kbbbbbbbbblbbbbbbbbbbbbk","kbbbbbbbbbbbbbblbbbbbbbk",".kbbbbbbbbbbbbbbbbbbbbk.","..kkkkkkkkkkkkkkkkkkkk.."]]
+};
+const DONE_ICONS={
+  soft:["..................",".......kkkk.......","......kwwwsk......",".....kwwwwwsk.....","....kwwwwwwwsk....","....kwwwwwwwsk....","...kwwwwwwwwwsk...","...kwwwOOOOwwsk...","...kwwOooooOwsk...","..kwwOooooooOwsk..","..kwwoohhoooowsk..","..kwwoohooooowsk..","..kwwoooooooowsk..","..kwwOooooooOwsk..","..kwwwOooooOwwsk..","...kwwwOOoowwsk...","...kswwwwooOwsk...","....ksssssossk....",".....kkkkkkkk.....",".................."],
+  medium:["..................",".......kkkk.......","......kwwwsk......",".....kwwwwwsk.....","....kwwwwwwwsk....","....kwwwwwwwsk....","...kwwwwwwwwwsk...","...kwwwwGGwwwsk...","...kwwGyyyyGwsk...","..kwwGyyooyyGwsk..","..kwwGyopooyGwsk..","..kwwyyooooyywsk..","..kwwGyooooyGwsk..","..kwwGyyooyyGwsk..","..kwwwGyyyyGwwsk..","...kwwwGGGGwwsk...","...kswwwwwwwwsk...","....kssssssssk....",".....kkkkkkkk.....",".................."],
+  hard:["..................",".......kkkk.......","......kwwwsk......",".....kwwwwwsk.....","....kwwwwwwwsk....","....kwwwwwwwsk....","...kwwwwwwwwwsk...","...kwwwwwwwwwsk...","...kwwGGYYGGwsk...","..kwwwLYYYYYwwsk..","..kwwGYYYLYYGwsk..","..kwwGYYYYYYGwsk..","..kwwGYYLYYYGwsk..","..kwwGYYYYYLGwsk..","..kwwwGLYYYGwwsk..","...kwwwwGGwwwsk...","...kswwwwwwwwsk...","....kssssssssk....",".....kkkkkkkk.....",".................."]
+};
+const MINI_EGG={
+  on:["...kkkk...","..kwwwwk..",".kwhhwwwk.",".kwhwwwwk.",".kwwwwwwk.","kwwwwwwwwk","kwwkwwkwsk","kwwkwwkwsk","kwpwwwwpsk","kwwwkkwssk",".kwwwwssk.","..kssssk..","...kkkk..."],
+  off:["...dddd...","..d....d..",".d......d.",".d......d.",".d......d.","d........d","d........d","d........d","d........d","d........d",".d......d.","..d....d..","...dddd..."]
+};
+const DROP=['..b..','.bbb.','.bbb.','bbbbb','bhbbb','bbbbb','.bbb.'];
+const SUN=['...yy...','.y.yy.y.','..yooy..','yyooooyy','yyooooyy','..yooy..','.y.yy.y.','...yy...'];
+const MOON=['...kkk..','..kllk..','.kllk...','.kllk...','.kllk...','.klllkkk','..klllk.','...kkk..'];
+const K='#2b1b06';
+const PAL={k:K,w:'#fff8ea',s:'#e3cfa6',h:'#ffffff',p:'#ff8a8a',r:'#ff5a46',b:'#3d9be0',l:'#bfe6ff',y:'#ffb52e',o:'#ff8c00',g:'#8a7a5a',n:'#5a3d14'};
+const ICON_PAL={k:K,w:'#fff8ea',s:'#e8d9bb',h:'#ffffff',o:'#ff8c00',O:'#d96400',y:'#ffb52e',Y:'#ffd65a',L:'#fff0b0',G:'#e0b43c',p:'#ffe7c2'};
+
+/* ===== helpers ===== */
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)'),darkMQ=matchMedia('(prefers-color-scheme: dark)');
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+// Grid -> SVG rects, merging runs of the same colour on a row.
+const rects=(grid,pal)=>grid.map((row,y)=>{let out='';for(let i=0;i<row.length;){let j=i;while(row[j]===row[i])j++;if(pal[row[i]])out+=`<rect x="${i}" y="${y}" width="${j-i}" height="1" fill="${pal[row[i]]}"/>`;i=j}return out}).join('');
+const svg=(grid,pal)=>`<svg viewBox="0 0 ${grid[0].length} ${grid.length}" aria-hidden="true">${rects(grid,pal)}</svg>`;
+
+/* ===== timing ===== */
+// The manual gives no times, so estimate: heat the water to steam plus warm the eggs at ~300 W,
+// then scale by the user's calibration ("Clicked off" teaches the real time).
+let cal=+store('eggTimer.cal')||1;
+const estimate=(n,d)=>Math.round((60+(WATER[d][n-1]*2600+n*13400)/300)*cal/5)*5000;
+
+/* ===== state ===== */
+let S={count:4,done:'medium',status:'idle',endAt:0,remain:0,total:0}; // status: idle|running|paused|done|bath|cooled
+const save=()=>store('eggTimer.state',S);
+const left=()=>S.status==='running'||S.status==='bath'?S.endAt-Date.now():S.status==='paused'?S.remain:0;
+const SAY={idle:'',running:'Boiling… hot hot!',paused:'Zzz… paused.',done:'Ready! Into cold water?',bath:'Brrr… chilling.',cooled:'Peel and enjoy!'};
+
+/* ===== mascot (2-frame sprite loops) ===== */
+const MOOD={idle:'idle',running:'boil',paused:'sleep',done:'happy',bath:'bath',cooled:'happy'};
+const FRAME_MS={idle:[2400,180],boil:[260,260],sleep:[950,950],happy:[330,330],bath:[180,180]};
+const CARD_FRAMES=SPRITES.idle.map(f=>rects(f,PAL));
+let mood='idle',frame=0,frameTimer=0;
+function setMood(m){if(m===mood&&frameTimer)return;mood=m;frame=0;clearTimeout(frameTimer);nextFrame()}
+function nextFrame(){if(mood==='idle')$('mascot').innerHTML=CARD_FRAMES[frame];frameTimer=reduce.matches?0:setTimeout(()=>{frame^=1;nextFrame()},FRAME_MS[mood][frame])}
+
+/* ===== sound ===== */
+let audio=null,alarm=0,alarmUntil=0;
+function wakeAudio(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){audio=null}}
+function beep(t,f){const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.01);g.gain.setValueAtTime(.12,t+.12);g.gain.linearRampToValueAtTime(0,t+.14);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.16)}
+function ring(sec){stopAlarm();alarmUntil=Date.now()+sec*1000;const jingle=()=>{if(Date.now()>alarmUntil)return stopAlarm(true);if(audio){const t=audio.currentTime;[523,659,784,1047].forEach((f,i)=>beep(t+i*.15,f))}};jingle();alarm=setInterval(jingle,1500)}
+function stopAlarm(redraw){if(alarm){clearInterval(alarm);alarm=0;if(redraw)render()}}
+
+/* ===== setup card ===== */
+$('drop').innerHTML=rects(DROP,{b:'#3d9be0',h:'#bfe6ff'});
+$('done').innerHTML=DONENESS.map(([k,name])=>`<button data-k="${k}">${svg(DONE_ICONS[k],ICON_PAL)}${name}</button>`).join('');
+const EGG_ON=svg(MINI_EGG.on,PAL),EGG_OFF=svg(MINI_EGG.off,{d:'currentColor'});
+$('row').innerHTML=[1,2,3,4,5,6,7].map(n=>`<button data-n="${n}" aria-label="${n} egg${n>1?'s':''}"></button>`).join('');
+
+/* ===== render ===== */
+function render(){
+  const st=S.status,ml=WATER[S.done][S.count-1],boiling=st!=='idle';
+  $('ml').textContent=ml+' ml';
+  $('cnt').textContent=S.count;
+  $('less').disabled=S.count<2;$('more').disabled=S.count>6;
+  document.querySelectorAll('#done button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===S.done));
+  document.querySelectorAll('#row button').forEach(b=>{const on=+b.dataset.n<=S.count;if(b.dataset.on!==String(on)){b.innerHTML=on?EGG_ON:EGG_OFF;b.dataset.on=on}});
+  $('say').textContent=`Pour ${ml} ml, then Start!`;
+  $('say2').textContent=SAY[st];
+  $('tune').hidden=cal===1;
+  $('tunetext').textContent=`Tuned to your boiler ×${cal.toFixed(2)}`;
+  $('app').hidden=boiling;$('scene').hidden=!boiling;
+  $('pause').hidden=$('plus').hidden=$('clicked').hidden=!(st==='running'||st==='paused');
+  $('pause').textContent=st==='paused'?'Resume':'Pause';
+  $('bath').hidden=st!=='done';
+  $('hush').hidden=!alarm;
+  $('scene').classList.toggle('flash',!!alarm);
+  setMood(MOOD[st]);
+  tick();
+  if(boiling)startPot();
+}
+function tick(){
+  const st=S.status;
+  if((st==='running'||st==='bath')&&left()<=0)return st==='running'?finish(true):finishBath();
+  const ms=st==='idle'?estimate(S.count,S.done):Math.max(0,left());
+  $(st==='idle'?'time':'clock').textContent=fmt(ms);
+  if(st!=='idle'&&reduce.matches)drawPot(0,0);
+  document.title=(['running','paused','bath'].includes(st)?fmt(ms)+' · ':st==='done'?'Eggs ready · ':'')+'Egg boiler timer';
+}
+function finish(alarmOn){S.status='done';save();if(alarmOn)ring(45);render()}
+function finishBath(){S.status='cooled';save();ring(6);render()}
+
+/* ===== controls ===== */
+const set=fn=>()=>{fn();save();render()};
+$('start').onclick=set(()=>{wakeAudio();S.total=estimate(S.count,S.done);S.endAt=Date.now()+S.total;S.status='running'});
+$('pause').onclick=set(()=>{if(S.status==='running'){S.remain=left();S.status='paused'}else{S.endAt=Date.now()+S.remain;S.status='running'}});
+$('plus').onclick=set(()=>{if(S.status==='running')S.endAt+=30000;else S.remain+=30000;S.total+=30000});
+$('clicked').onclick=()=>{const used=S.total-left();if(used>60000){cal=Math.min(2,Math.max(.5,used/(S.total/cal)));store('eggTimer.cal',cal)}finish(false)};
+$('bath').onclick=set(()=>{wakeAudio();stopAlarm();S.status='bath';S.endAt=Date.now()+BATH_MS});
+$('hush').onclick=()=>stopAlarm(true);
+$('reset').onclick=set(()=>{stopAlarm();S.status='idle'});
+$('untune').onclick=()=>{cal=1;store('eggTimer.cal',1);render()};
+$('less').onclick=set(()=>{if(S.count>1)S.count--});
+$('more').onclick=set(()=>{if(S.count<7)S.count++});
+$('row').onclick=e=>{const b=e.target.closest('button');if(b)set(()=>{S.count=+b.dataset.n})()};
+$('done').onclick=e=>{const b=e.target.closest('button');if(b)set(()=>{S.done=b.dataset.k})()};
+
+/* ===== boiling scene: mascot in a glass pot, water drops as time runs ===== */
+const pot=$('pot').getContext('2d');
+const px=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+const sprite=(g,grid,x,y,rows=grid.length)=>grid.forEach((row,j)=>{if(j<rows)for(let i=0;i<row.length;i++)if(PAL[row[i]])px(g,x+i,y+j,1,1,PAL[row[i]])});
+const bubbles=Array.from({length:12},()=>({dead:true,x:0,y:0,v:0}));
+let potRaf=0,potT=0;
+function startPot(){drawPot(potT,0);if(!potRaf&&!reduce.matches)potRaf=requestAnimationFrame(potLoop)}
+function potLoop(now){potRaf=0;if(S.status==='idle'||document.hidden||reduce.matches)return;const t=now/1000,dt=Math.min(.1,Math.max(0,t-potT));potT=t;drawPot(t,dt);potRaf=requestAnimationFrame(potLoop)}
+function drawPot(t,dt){
+  const g=pot,st=S.status,run=st==='running',bath=st==='bath';
+  const full=st==='running'||st==='paused'?Math.max(0,Math.min(1,left()/S.total)):0;
+  g.clearRect(0,0,72,64);
+  if(run)for(let k=0;k<4;k++){const p=(t*.55+k/4)%1,s=p>.5?3:2;g.globalAlpha=(1-p)*.9;px(g,26+k*6+Math.sin(t*3+k)*2,17-p*15,s,s,'#fff')}
+  g.globalAlpha=1;
+  // hot plate
+  px(g,9,56,54,6,'#4a4e5c');px(g,9,56,54,1,'#6a6f80');px(g,9,61,54,1,'#2e313b');px(g,8,56,1,6,K);px(g,63,56,1,6,K);px(g,9,62,54,1,K);
+  px(g,56,58,4,2,run?'#ff5a46':'#2e313b');
+  for(let x=14;x<58;x++)px(g,x,55,1,1,run?((x+Math.floor(t*10))%4<2?'#ff5a2a':'#ffb02a'):'#3a3d48');
+  // glass back, mascot, water
+  px(g,14,22,44,32,'rgba(191,230,255,.16)');
+  const f=SPRITES[MOOD[st]][frame]||SPRITES.idle[0];
+  sprite(g,f,24,28,bath?19:26);
+  const lvl=bath?46:Math.round(53-full*11);
+  if(lvl<54){
+    px(g,14,lvl,44,54-lvl,bath?'rgba(191,230,255,.62)':'rgba(61,155,224,.55)');
+    for(let x=14;x<58;x++)if((x+Math.floor(t*4))%5<2)px(g,x,lvl,1,1,bath?'#fff':'#bfe6ff');
+    if(bath){px(g,19,lvl-1,3,3,'#fff');px(g,47,lvl,3,3,'#fff')}
+    if(run)bubbles.forEach(b=>{
+      if(b.dead){if(Math.random()<dt*2.5)Object.assign(b,{dead:false,x:15+Math.random()*42,y:53,v:7+Math.random()*9});return}
+      b.y-=b.v*dt;b.x+=Math.sin(t*6+b.v)*dt*3;
+      if(b.y<=lvl+1){b.dead=true;return}
+      px(g,b.x,b.y,1,1,'#e8f6ff');if(b.v>12)px(g,b.x+1,b.y-1,1,1,'#e8f6ff')});
+  }
+  // glass walls, rim, handles
+  px(g,13,22,1,32,K);px(g,58,22,1,32,K);px(g,14,54,44,1,K);
+  px(g,16,25,1,24,'rgba(255,255,255,.55)');px(g,18,25,1,6,'rgba(255,255,255,.4)');
+  px(g,10,19,52,1,K);px(g,10,20,52,2,'#9aa6b3');px(g,10,20,52,1,'#c9d1da');px(g,10,22,52,1,K);px(g,9,19,1,4,K);px(g,62,19,1,4,K);
+  for(const x of[3,59]){px(g,x,24,10,1,K);px(g,x,29,10,1,K);px(g,x,25,10,4,'#9aa6b3');px(g,x,25,10,1,'#c9d1da');px(g,x<30?x:x+9,24,1,6,K)}
+}
+
+/* ===== theme ===== */
+const theme=()=>root.dataset.theme||(darkMQ.matches?'dark':'light');
+function drawThemeButtons(){const dark=theme()==='dark';for(const id of['theme','theme2']){$(id).innerHTML=svg(dark?SUN:MOON,{k:K,l:'#fff2b3',y:'#ffd23f',o:'#ff9d00'});$(id).setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme')}}
+$('theme').onclick=$('theme2').onclick=()=>{const t=theme()==='dark'?'light':'dark';root.dataset.theme=t;try{localStorage.setItem('eggTimer.theme',t)}catch(e){}};
+
+/* ===== scrolling pixel background: farm (light) / city at night (dark) ===== */
+const bgCanvas=$('bg'),bx=bgCanvas.getContext('2d');
+let BW=0,BH=0,G=0,bgScene=null,bgRaf=0;
+const rng=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const R=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w|0,h|0)};
+// A layer is an offscreen strip of width L that tiles horizontally; W() draws with wrap-around.
+function strip(L){const c=document.createElement('canvas');c.width=L;c.height=BH;const g=c.getContext('2d');
+  return {c,g,L,W:(x,y,w,h,col)=>{R(g,x,y,w,h,col);if(x+w>L)R(g,x-L,y,w,h,col);if(x<0)R(g,x+L,y,w,h,col)}}}
+function scroll(layer,offset){for(let x=-(((Math.floor(offset)%layer.L)+layer.L)%layer.L);x<BW;x+=layer.L)bx.drawImage(layer.c,x,0)}
+function outlined(grid,pal,x,y,flip){const w=grid[0].length,at=i=>(x|0)+(flip?w-1-i:i);y|=0;
+  bx.fillStyle='#111';grid.forEach((r,j)=>{for(let i=0;i<w;i++)if(r[i]!=='.'){bx.fillRect(at(i)-1,y+j,3,1);bx.fillRect(at(i),y+j-1,1,3)}});
+  grid.forEach((r,j)=>{for(let i=0;i<w;i++)if(pal[r[i]]){bx.fillStyle=pal[r[i]];bx.fillRect(at(i),y+j,1,1)}})}
+function sky(cols){const n=cols.length,bh=G/n;for(let i=0;i<n;i++){const y0=Math.floor(i*bh),y1=Math.floor((i+1)*bh);R(bx,0,y0,BW,y1-y0,cols[i]);
+  if(i<n-1){bx.fillStyle=cols[i+1];for(let x=0;x<BW;x+=2)bx.fillRect(x+(y1%2),y1-1,1,1)}}R(bx,0,G,BW,BH-G,cols[n-1])}
+function disc(cx,cy,r,col,keep=()=>true){for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r+r*.8&&keep(x,y))R(bx,cx+x,cy+y,1,1,col)}
+
+const HEN=[['......r...','.....rr...','.....www..','.....wkwy.','w...wwww..','ww.wwwwww.','wwwwwswww.','.wwwsswww.','..wwwwww..','...o..o...'],
+           ['......r...','.....rr...','.....www..','.....wkwy.','w...wwww..','ww.wwwwww.','wwwwwswww.','.wwwsswww.','..wwwwww..','....oo....'],
+           ['..........','..........','..........','......rr..','w....rwww.','ww.wwwkwy.','wwwwwswww.','.wwwsswww.','..wwwwww..','...o..o...']];
+const HEN_PAL={w:'#ffffff',s:'#e6e0d2',k:K,r:'#e23b2e',y:'#ffb52e',o:'#ff8c00'};
+const CHICK=[['.yyy.','yykyo','yyyy.','.o.o.'],['.yyy.','yykyo','yyyy.','..oo.']];
+const CHICK_PAL={y:'#ffe14d',k:K,o:'#ff8c00'};
+const TAXI=['....kyyk........','...yyyyyyyy.....','..yllyylllyy....','.yyyyyyyyyyyyyy.','yykyyyyyyyyykyyw','yyyyyyyyyyyyyyyw','..kk.......kk...'];
+const TAXI_PAL={y:'#ffc928',l:'#9fd6ff',k:'#111111',w:'#fff6c2'};
+
+function farm(){
+  const r=rng(7);G=BH-Math.max(22,Math.round(BH*.17));
+  const clouds=strip(1000);
+  for(let i=0;i<7;i++){const x=Math.floor(i*140+r()*60),y=Math.floor(4+r()*BH*.25),w=14+Math.floor(r()*18);
+    for(let k=0;k<4;k++){const cx=x+k*w/4,rr=3+Math.floor(r()*4);for(let yy=-rr;yy<=0;yy++)for(let xx=-rr;xx<=rr;xx++)if(xx*xx+yy*yy<=rr*rr)clouds.W(cx+xx,y+yy,1,1,'#fff')}
+    clouds.W(x-3,y+1,w+6,2,'#fff');clouds.W(x-2,y+3,w+4,1,'#d9eefc')}
+  const far=strip(640);
+  for(let x=0;x<640;x++){const h=Math.round((BH*.2+9*Math.sin(x/640*6*Math.PI)+6*Math.sin(x/640*14*Math.PI+1))/2)*2;far.W(x,G-h,1,h,'#a5dc86');far.W(x,G-h,1,1,'#bde89f')}
+  const mid=strip(720);
+  for(let x=0;x<720;x++){const h=Math.round((BH*.08+5*Math.sin(x/720*8*Math.PI+2))/2)*2;mid.W(x,G-h,1,h,'#7cc864')}
+  const barn=x=>{const W=mid.W;
+    for(let i=0;i<10;i++)W(x-2+i,G-17-i,30-2*i,1,i%3?'#7a2c20':'#5c1f17');
+    W(x,G-17,26,17,'#c9372c');W(x,G-17,1,17,'#fff');W(x+25,G-17,1,17,'#fff');
+    W(x+9,G-11,8,11,'#fff');W(x+10,G-10,6,10,'#8f1f18');
+    for(let i=0;i<6;i++){const y=G-10+Math.round(i*10/6);W(x+10+i,y,1,1,'#fff');W(x+15-i,y,1,1,'#fff')}
+    W(x+11,G-24,4,3,'#fff');W(x+12,G-23,2,2,'#3a1a12');
+    W(x+29,G-26,9,26,'#ddd5c4');for(let y=G-22;y<G;y+=5)W(x+29,y,9,1,'#b9ae98');W(x+30,G-28,7,2,'#9aa6b3');W(x+32,G-29,3,1,'#9aa6b3')};
+  const tree=x=>{mid.W(x+4,G-7,2,7,'#7a4b25');for(let y=-6;y<=6;y++)for(let xx=-6;xx<=6;xx++)if(xx*xx+y*y<=38)mid.W(x+5+xx,G-13+y,1,1,xx+y<-4?'#62b350':'#3f8f3a')};
+  barn(80);barn(470);[200,232,330,390,610,660].forEach(tree);
+  const near=strip(480),N=near.W;
+  N(0,G,480,BH-G,'#5aa845');N(0,G+5,480,9,'#dcb46e');N(0,G+5,480,1,'#c49a55');N(0,G+13,480,1,'#c49a55');
+  for(let i=0;i<70;i++)N(Math.floor(r()*480),G+6+Math.floor(r()*7),1,1,'#b98d4c');
+  for(let i=0;i<90;i++)N(Math.floor(r()*480),G+15+Math.floor(r()*(BH-G-16)),1,1,['#3f8a34','#3f8a34','#ffe14d','#fff'][i%4]);
+  for(let i=0;i<80;i++)N(Math.floor(r()*480),G-1,1,2,'#3f8a34');
+  N(0,G-8,480,1,'#b07a42');N(0,G-4,480,1,'#b07a42');for(let x=0;x<480;x+=16){N(x,G-10,2,11,'#8a5a2b');N(x,G-10,2,1,'#a8733d')}
+  const span=BW+40,hens=Array.from({length:5},(_,i)=>({x:(i*.21+r()*.1)*span-20,speed:6+r()*6,phase:r()*10,chicks:i%2===0}));
+  let last=null;
+  return t=>{
+    const dt=last===null?0:Math.min(.1,t-last);last=t;
+    sky(['#6ec6ff','#80cfff','#93d8ff','#a6e0ff','#b9e8ff','#cdeffd']);
+    disc(Math.round(BW*.84),Math.round(BH*.14),10,'#fff3b0');disc(Math.round(BW*.84),Math.round(BH*.14),8,'#ffe066');
+    scroll(clouds,t*2);scroll(far,t*5);scroll(mid,t*10);scroll(near,t*20);
+    for(const h of hens){ // hens walk right while the ground scrolls left at 20px/s; they stop to peck
+      const peck=Math.sin(t*1.3+h.phase)>.75;h.x+=((peck?0:h.speed)-20)*dt;if(h.x<-40)h.x+=span;
+      outlined(HEN[peck?2:Math.floor(t*6+h.phase)%2],HEN_PAL,h.x,G+3);
+      if(h.chicks){const f=Math.floor(t*8+h.phase)%2;outlined(CHICK[f],CHICK_PAL,h.x-9,G+9);outlined(CHICK[1-f],CHICK_PAL,h.x-16,G+9)}
+    }
+  };
+}
+
+function city(){
+  const r=rng(11);G=BH-Math.max(20,Math.round(BH*.13));
+  const stars=Array.from({length:Math.round(BW*BH/350)},()=>({x:Math.floor(r()*BW),y:Math.floor(r()*G*.7),p:r()*6.28,s:1+r()*2}));
+  const lit=['#ffd36b','#ffe9a8','#ffbf47'];
+  const skyline=(L,col,top,minW,maxW,minH,maxH,pLit,unlit,roof)=>{const s=strip(L);
+    for(let x=0;x<L;){const w=minW+Math.floor(r()*(maxW-minW)),h=Math.min(G-12,Math.floor(minH+r()*(maxH-minH)));
+      s.W(x,G-h,w,h,col);s.W(x,G-h,w,1,top);
+      for(let wy=G-h+3;wy<G-3;wy+=4)for(let wx=x+2;wx<x+w-2;wx+=3)s.W(wx,wy,1,2,r()<pLit?lit[Math.floor(r()*3)]:unlit);
+      roof&&roof(s,x,w,h);x+=w+Math.floor(r()*3)}
+    return s};
+  const spire=(s,x,w,h)=>{if(r()<.18){const cx=x+(w>>1);for(let i=1;i<=4;i++)s.W(cx-(6-i),G-h-i*3,(6-i)*2,3,'#1a1e44');s.W(cx,G-h-24,1,10,'#9aa0d0');s.W(cx,G-h-25,1,1,'#ff5a46')}};
+  const waterTower=(s,x,w,h)=>{if(r()<.35&&w>12){const tx=x+3+Math.floor(r()*(w-10)),y=G-h;s.W(tx,y-3,1,3,'#3a2a1f');s.W(tx+4,y-3,1,3,'#3a2a1f');s.W(tx-1,y-8,7,5,'#6b4a2e');s.W(tx-1,y-6,7,1,'#4a321f');s.W(tx,y-9,5,1,'#4a321f');s.W(tx+1,y-10,3,1,'#4a321f')}};
+  const far=skyline(820,'#1a1e44','#262b5a',12,34,BH*.25,BH*.6,.12,'#22275a',spire);
+  const mid=skyline(760,'#252a58','#353b70',16,32,BH*.18,BH*.45,.32,'#1b1f45',waterTower);
+  const near=skyline(600,'#10122a','#1d2044',24,44,BH*.1,BH*.28,.28,'#181b38',(s,x,w,h)=>{if(r()<.5)s.W(x+2,G-h-2,w-4,2,'#181b38')});
+  const N=near.W,lane=G+4+Math.floor((BH-G-4)/2);
+  N(0,G,600,3,'#3a3d5c');N(0,G+3,600,1,'#5b5f82');N(0,G+4,600,BH-G-4,'#1c1d2b');for(let x=0;x<600;x+=14)N(x,lane,7,1,'#e8c24a');
+  for(let x=30;x<600;x+=100){N(x,G-20,1,20,'#4a4e6e');N(x,G-20,5,1,'#4a4e6e');N(x+4,G-19,2,1,'#fff2b3');
+    for(let i=0;i<5;i++){near.g.globalAlpha=.25-i*.04;N(x+3-i,G-18+i*3,4+i*2,3,'#ffe9a8')}near.g.globalAlpha=1}
+  const taxis=Array.from({length:4},(_,i)=>({x:r(),speed:(i%2?-1:1)*(18+r()*14),far:i%2}));
+  const mx=Math.round(BW*.16),my=Math.round(BH*.13),road=BH-G-4;
+  return t=>{
+    sky(['#070a24','#0b1030','#11163c','#191c48','#231f52','#2f2458']);
+    for(const s of stars){const v=Math.sin(t*s.s+s.p);if(v>-.5)R(bx,s.x,s.y,1,1,v>.6?'#fff':'#8f9bd6')}
+    disc(mx,my,9,'#f4efc9',(x,y)=>(x-4)**2+(y+3)**2>60);
+    scroll(far,t*4);scroll(mid,t*9);scroll(near,t*20);
+    const span=BW+40;
+    for(const c of taxis){const x=((c.x*span+t*(c.speed-20))%span+span)%span-20,y=G+4+(c.far?Math.floor(road/2)+2:Math.max(0,Math.floor(road/2)-8));outlined(TAXI,TAXI_PAL,x,y,c.speed<0)}
+  };
+}
+
+function bgLoop(now){bgScene(now/1000);bgRaf=reduce.matches||document.hidden?0:requestAnimationFrame(bgLoop)}
+function buildBackground(){const scale=innerWidth<600?3:4;BW=Math.ceil(innerWidth/scale);BH=Math.ceil(innerHeight/scale);bgCanvas.width=BW;bgCanvas.height=BH;
+  bgScene=theme()==='dark'?city():farm();cancelAnimationFrame(bgRaf);bgLoop(performance.now())}
+
+/* ===== wiring ===== */
+let resizeT=0;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(buildBackground,150)});
+const onTheme=()=>{drawThemeButtons();buildBackground()};
+new MutationObserver(onTheme).observe(root,{attributes:true,attributeFilter:['data-theme']});
+darkMQ.addEventListener('change',()=>{if(!root.dataset.theme)onTheme()});
+reduce.addEventListener('change',()=>{buildBackground();frameTimer=0;render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;tick();if(!bgRaf&&!reduce.matches)bgRaf=requestAnimationFrame(bgLoop);if(S.status!=='idle')startPot()});
+setInterval(tick,250);
+drawThemeButtons();buildBackground();
+window.claude?.hot?.snapshot?.(()=>S);
+const boot=d=>{const s=(d&&d.status?d:null)||store('eggTimer.state');if(s&&WATER[s.done]&&s.count>=1&&s.count<=7)Object.assign(S,s);render()};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
